@@ -1,0 +1,701 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - LakeStream{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+  <!-- Page Header -->
+  <div>
+    <h1 class="text-3xl font-extrabold text-navy dark:text-gray-100">Settings</h1>
+    <p class="text-slate-500 dark:text-gray-400 mt-1">Configure webhooks and integrations for your scraping workflows</p>
+  </div>
+
+  <!-- System Health Card -->
+  <div class="card p-8">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+        <i data-lucide="activity" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">System Health</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">Real-time status of infrastructure services</p>
+      </div>
+    </div>
+    <div class="mt-6" id="health-status" hx-get="/partials/health" hx-trigger="load, every 30s" hx-swap="innerHTML">
+      <div class="space-y-3">
+        <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-gray-800 rounded-xl">
+          <span class="text-slate-500 dark:text-gray-400">Checking status...</span>
+          <div class="spinner"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Proxy Configuration Card -->
+  <div class="card p-8" x-data="proxySettings()">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+        <i data-lucide="shield" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">Proxy Configuration</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Add a proxy URL to enable Playwright + Proxy scraping.
+          Without a proxy, scraping uses Playwright only.
+        </p>
+      </div>
+      <span x-show="proxyEnabled" x-cloak
+        class="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-full text-xs font-bold whitespace-nowrap">Active</span>
+      <span x-show="!proxyEnabled" x-cloak
+        class="px-3 py-1 bg-slate-100 dark:bg-gray-800 text-slate-500 dark:text-gray-400 rounded-full text-xs font-bold whitespace-nowrap">Not
+        configured</span>
+    </div>
+
+    <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6 mt-6 space-y-4">
+      <div>
+        <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Proxy URL</label>
+        <input type="text" x-model="proxyUrl" placeholder="socks5://user:pass@proxy.example.com:1080"
+          class="input flex-1 font-mono text-sm">
+        <p class="text-xs text-slate-400 dark:text-gray-500 mt-2">Supports HTTP, HTTPS, and SOCKS5 proxy URLs. Scrape jobs will route
+          through this proxy when escalation to Playwright + Proxy is needed.</p>
+      </div>
+
+      <!-- Save Result -->
+      <div x-show="saveResult" x-cloak>
+        <div :class="saveResult === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'"
+          class="border rounded-xl p-4 flex items-center gap-3">
+          <template x-if="saveResult === 'success'">
+            <i data-lucide="check-circle" class="w-5 h-5 text-green-600"></i>
+          </template>
+          <template x-if="saveResult === 'error'">
+            <i data-lucide="x-circle" class="w-5 h-5 text-red-600"></i>
+          </template>
+          <span :class="saveResult === 'success' ? 'text-green-700' : 'text-red-700'" class="text-sm font-medium"
+            x-text="saveMessage"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-gray-700">
+        <button x-show="proxyUrl" @click="clearProxy()" class="text-sm text-red-500 hover:text-red-700 font-medium"
+          x-cloak>
+          Remove Proxy
+        </button>
+        <div class="ml-auto">
+          <button @click="saveProxy()"
+            class="brand-gradient text-white px-6 py-2.5 rounded-full font-bold shadow-lg btn-hover-effect transition-all flex items-center gap-2">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Save Proxy
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Extraction (LLM) Card -->
+  <div class="card p-8" x-data="aiSettings()">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+        <i data-lucide="brain" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">AI Extraction (LLM)</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Configure an OpenRouter API key to enable prompt-based extraction, AI browser, and smart schema detection.
+          Get a key at <a href="https://openrouter.ai/keys" target="_blank" class="text-brand-red hover:underline">openrouter.ai/keys</a>.
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-6 space-y-4">
+      <!-- Status indicator -->
+      <div class="flex items-center gap-2" x-show="loaded">
+        <template x-if="keySet">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-full text-xs font-medium">
+            <span class="w-2 h-2 bg-emerald-500 rounded-full"></span>
+            Configured <span x-text="keyHint" class="font-mono"></span>
+          </span>
+        </template>
+        <template x-if="!keySet">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-full text-xs font-medium">
+            <span class="w-2 h-2 bg-amber-500 rounded-full"></span>
+            Not configured — AI features disabled
+          </span>
+        </template>
+      </div>
+
+      <!-- API Key input -->
+      <div>
+        <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">OpenRouter API Key</label>
+        <input type="password" x-model="apiKey"
+          :placeholder="keySet ? 'Enter new key to replace existing' : 'sk-or-v1-...'"
+          class="input w-full font-mono text-sm">
+      </div>
+
+      <!-- Model selector -->
+      <div>
+        <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Model</label>
+        <input type="text" x-model="model" list="model-suggestions"
+          class="input w-full text-sm font-mono"
+          placeholder="e.g. anthropic/claude-sonnet-4-5">
+        <datalist id="model-suggestions">
+          <option value="anthropic/claude-opus-4-5">Claude Opus 4.5 (most capable)</option>
+          <option value="anthropic/claude-sonnet-4-5">Claude Sonnet 4.5 (balanced)</option>
+          <option value="anthropic/claude-haiku-4-5">Claude Haiku 4.5 (fast, cheap)</option>
+          <option value="google/gemini-2.5-pro-preview">Gemini 2.5 Pro Preview</option>
+          <option value="google/gemini-2.0-flash-001">Gemini 2.0 Flash</option>
+          <option value="openai/gpt-4.1">GPT-4.1</option>
+          <option value="openai/gpt-4.1-mini">GPT-4.1 Mini</option>
+          <option value="openai/o4-mini">o4-mini (reasoning)</option>
+          <option value="deepseek/deepseek-r1">DeepSeek R1 (free tier)</option>
+          <option value="meta-llama/llama-4-maverick">Llama 4 Maverick (free tier)</option>
+        </datalist>
+        <p class="text-xs text-slate-400 mt-1">Type any <a href="https://openrouter.ai/models" target="_blank" class="underline hover:text-brand-red">OpenRouter model ID</a> — suggestions shown above are not exhaustive.</p>
+      </div>
+
+      <!-- Save button -->
+      <div class="flex items-center gap-3">
+        <button @click="save()"
+          :disabled="saving"
+          class="brand-gradient text-white px-6 py-2.5 rounded-full font-bold shadow-lg btn-hover-effect transition-all flex items-center gap-2">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span x-text="saving ? 'Saving...' : 'Save AI Settings'"></span>
+        </button>
+        <span x-show="saved" x-transition class="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Saved!</span>
+        <span x-show="error" x-transition class="text-sm text-red-500 font-medium" x-text="error"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Keys Card -->
+  <div class="card p-8" x-data="apiKeyManager()">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+        <i data-lucide="key" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">API Keys</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Create API keys for the Chrome extension, CLI, or external integrations.
+          Keys are shown once on creation — store them safely.
+        </p>
+      </div>
+    </div>
+
+    <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6 mt-6 space-y-4">
+      <!-- Create new key -->
+      <div class="flex items-end gap-3">
+        <div class="flex-1">
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Key Name</label>
+          <input type="text" x-model="newKeyName" placeholder="e.g. Chrome Extension, CI Pipeline"
+            class="input text-sm" @keydown.enter="createKey()">
+        </div>
+        <button @click="createKey()" :disabled="!newKeyName.trim() || creating"
+          class="brand-gradient text-white px-6 py-2.5 rounded-full font-bold shadow-lg btn-hover-effect transition-all flex items-center gap-2 disabled:opacity-50">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          Create Key
+        </button>
+      </div>
+
+      <!-- Newly created key (shown once) -->
+      <div x-show="newRawKey" x-cloak class="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-4 space-y-2">
+        <p class="text-sm font-bold text-green-700 dark:text-green-400">Key created — copy it now, it won't be shown again:</p>
+        <div class="flex items-center gap-2">
+          <input type="text" :value="newRawKey" readonly id="new-api-key"
+            class="input font-mono text-sm bg-white dark:bg-gray-900 flex-1 select-all">
+          <button @click="copyNewKey()"
+            class="px-4 py-2.5 bg-white dark:bg-gray-700 border-2 border-green-200 dark:border-green-700 rounded-xl font-medium text-green-700 dark:text-green-400 hover:border-green-400 transition-colors flex items-center gap-2">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            <span x-text="copied ? 'Copied!' : 'Copy'"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Existing keys list -->
+      <div class="pt-4 border-t border-slate-200 dark:border-gray-700">
+        <h4 class="text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-3">Active Keys</h4>
+        <div x-show="loading" class="text-sm text-slate-400 dark:text-gray-500">Loading...</div>
+        <div x-show="!loading && keys.length === 0" class="text-sm text-slate-400 dark:text-gray-500">No API keys yet. Create one above.</div>
+        <div class="space-y-2">
+          <template x-for="key in keys" :key="key.id">
+            <div class="flex items-center justify-between p-3 bg-white dark:bg-gray-900 rounded-xl border border-slate-100 dark:border-gray-700">
+              <div>
+                <span class="font-medium text-sm text-navy dark:text-gray-100" x-text="key.name"></span>
+                <span class="text-xs text-slate-400 dark:text-gray-500 ml-2" x-text="'Created ' + key.created_at"></span>
+                <span x-show="key.last_used_at" class="text-xs text-slate-400 dark:text-gray-500 ml-2" x-text="'· Last used ' + key.last_used_at" x-cloak></span>
+              </div>
+              <button @click="revokeKey(key.id, key.name)"
+                class="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-400 font-medium">
+                Revoke
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- n8n Integration Card -->
+  <div class="card p-8">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+        <i data-lucide="webhook" class="w-7 h-7 text-white"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">n8n Integration</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Connect LakeStream to n8n workflows via webhooks. Trigger scrapes from n8n or send results to your workflows.
+        </p>
+      </div>
+    </div>
+
+    <div class="h-1 brand-gradient rounded-full my-8 opacity-20"></div>
+
+    <!-- Webhook Trigger (Inbound) -->
+    <div class="mb-10">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 bg-blue-50 dark:bg-blue-900/30 rounded-xl flex items-center justify-center">
+          <i data-lucide="arrow-down-to-line" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-navy dark:text-gray-100">Trigger Scrapes via Webhook</h3>
+          <p class="text-sm text-slate-400 dark:text-gray-500">n8n can POST to this endpoint to start a scrape job</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Webhook URL</label>
+          <div class="flex items-center gap-3">
+            <input type="text" readonly value="{{ webhook_trigger_url }}"
+              class="input font-mono text-sm bg-white flex-1" id="trigger-url">
+            <button onclick="copyToClipboard('trigger-url', this)"
+              class="px-4 py-3 bg-white dark:bg-gray-700 border-2 border-slate-200 dark:border-gray-600 rounded-xl font-medium text-slate-600 dark:text-gray-300 hover:border-brand-red transition-colors flex items-center gap-2">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              Copy
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Method</label>
+          <span class="badge badge-info">POST</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Request Body
+            Example</label>
+          <div class="code-block">
+            <pre>{
+  "domain": "example.com",
+  "data_types": ["blog_url", "article", "contact"],
+  "max_pages": 100,
+  "template_id": "auto"
+}</pre>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Response</label>
+          <div class="code-block">
+            <pre>{
+  "success": true,
+  "job_id": "550e8400-e29b-41d4-a716-446655440000",
+  "status_url": "/jobs/550e8400-e29b-41d4-a716-446655440000"
+}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Webhook (Outbound) -->
+    <div>
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 bg-green-50 dark:bg-green-900/30 rounded-xl flex items-center justify-center">
+          <i data-lucide="arrow-up-from-line" class="w-5 h-5 text-green-600 dark:text-green-400"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-navy dark:text-gray-100">Send Results to Webhook</h3>
+          <p class="text-sm text-slate-400 dark:text-gray-500">Automatically POST scraped data to your n8n webhook</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6 space-y-6" x-data="webhookSettings()">
+        <!-- Webhook URL Input -->
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-2">Your n8n Webhook
+            URL</label>
+          <div class="flex items-center gap-3">
+            <input type="url" x-model="exportUrl" placeholder="https://your-n8n-instance.com/webhook/..."
+              class="input flex-1">
+            <button @click="testWebhook()" :disabled="!exportUrl || testing"
+              class="px-4 py-3 bg-white dark:bg-gray-700 border-2 border-slate-200 dark:border-gray-600 rounded-xl font-medium text-slate-600 dark:text-gray-300 hover:border-brand-red transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+              <template x-if="testing">
+                <div class="spinner"></div>
+              </template>
+              <template x-if="!testing">
+                <i data-lucide="zap" class="w-4 h-4"></i>
+              </template>
+              Test
+            </button>
+          </div>
+          <p class="text-xs text-slate-400 dark:text-gray-500 mt-2">Enter your n8n webhook URL to receive scraped data automatically</p>
+        </div>
+
+        <!-- Test Result -->
+        <div x-show="testResult" x-cloak>
+          <div :class="testResult === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'"
+            class="border rounded-xl p-4 flex items-center gap-3">
+            <template x-if="testResult === 'success'">
+              <i data-lucide="check-circle" class="w-5 h-5 text-green-600"></i>
+            </template>
+            <template x-if="testResult === 'error'">
+              <i data-lucide="x-circle" class="w-5 h-5 text-red-600"></i>
+            </template>
+            <span :class="testResult === 'success' ? 'text-green-700' : 'text-red-700'" class="text-sm font-medium"
+              x-text="testMessage"></span>
+          </div>
+        </div>
+
+        <!-- Auto-send Options -->
+        <div>
+          <label class="block text-xs font-bold text-slate-500 dark:text-gray-400 uppercase tracking-wide mb-3">Auto-send Options</label>
+          <div class="space-y-3">
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input type="checkbox" x-model="autoSendOnComplete" class="w-5 h-5 rounded">
+              <span class="text-sm text-slate-600 dark:text-gray-300">Send data automatically when a job completes</span>
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input type="checkbox" x-model="includeMetadata" class="w-5 h-5 rounded">
+              <span class="text-sm text-slate-600 dark:text-gray-300">Include full metadata in webhook payload</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Save Button -->
+        <div class="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-gray-700">
+          <p class="text-xs text-slate-400" x-show="saved" x-cloak>
+            <i data-lucide="check" class="w-3 h-3 inline"></i> Settings saved
+          </p>
+          <button @click="saveSettings()"
+            class="brand-gradient text-white px-6 py-2.5 rounded-full font-bold shadow-lg btn-hover-effect transition-all flex items-center gap-2 ml-auto">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Export Card -->
+  <div class="card p-8">
+    <div class="flex items-start gap-6">
+      <div class="w-14 h-14 bg-purple-50 dark:bg-purple-900/30 rounded-2xl flex items-center justify-center flex-shrink-0">
+        <i data-lucide="file-down" class="w-7 h-7 text-purple-600 dark:text-purple-400"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">Quick Export</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Manually send data to a webhook or export via API
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-6 grid md:grid-cols-2 gap-6">
+      <!-- Export All Data -->
+      <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6">
+        <h4 class="font-bold text-navy dark:text-gray-100 mb-2">Export All Data</h4>
+        <p class="text-sm text-slate-500 dark:text-gray-400 mb-4">Send all scraped data to a webhook endpoint</p>
+        <form hx-post="/api/export/webhook" hx-target="#export-result" hx-swap="innerHTML" class="space-y-3">
+          <input type="url" name="url" placeholder="https://webhook.url/..." required class="input text-sm">
+          <button type="submit" class="w-full btn-secondary text-sm py-2.5">
+            <i data-lucide="send" class="w-4 h-4 inline mr-2"></i>
+            Send to Webhook
+          </button>
+        </form>
+      </div>
+
+      <!-- Export by Domain -->
+      <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-6">
+        <h4 class="font-bold text-navy dark:text-gray-100 mb-2">Export by Domain</h4>
+        <p class="text-sm text-slate-500 dark:text-gray-400 mb-4">Send data from a specific domain</p>
+        <form hx-post="/api/export/webhook" hx-target="#export-result" hx-swap="innerHTML" class="space-y-3">
+          <input type="url" name="url" placeholder="https://webhook.url/..." required class="input text-sm">
+          <input type="text" name="domain" placeholder="example.com" class="input text-sm">
+          <button type="submit" class="w-full btn-secondary text-sm py-2.5">
+            <i data-lucide="send" class="w-4 h-4 inline mr-2"></i>
+            Send to Webhook
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div id="export-result" class="mt-4"></div>
+  </div>
+
+  <!-- API Documentation Card -->
+  <div class="card p-8">
+    <div class="flex items-start gap-6 mb-6">
+      <div class="w-14 h-14 bg-slate-100 dark:bg-gray-800 rounded-2xl flex items-center justify-center flex-shrink-0">
+        <i data-lucide="book-open" class="w-7 h-7 text-slate-600 dark:text-gray-400"></i>
+      </div>
+      <div class="flex-1">
+        <h2 class="text-xl font-bold text-navy dark:text-gray-100 mb-1">API Reference</h2>
+        <p class="text-slate-500 dark:text-gray-400 text-sm">
+          Complete API documentation with examples, MCP integration guide, and authentication details
+        </p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mb-6">
+      <a href="/settings/api-docs?section=scraping" class="px-3 py-1.5 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 rounded-lg text-xs font-medium text-slate-600 dark:text-gray-300 transition-colors">Scraping API</a>
+      <a href="/settings/api-docs?section=export" class="px-3 py-1.5 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 rounded-lg text-xs font-medium text-slate-600 dark:text-gray-300 transition-colors">Export API</a>
+      <a href="/settings/api-docs?section=webhooks" class="px-3 py-1.5 bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 rounded-lg text-xs font-medium text-slate-600 dark:text-gray-300 transition-colors">Webhooks</a>
+      <a href="/settings/api-docs?section=mcp" class="px-3 py-1.5 bg-green-100 dark:bg-green-900/30 hover:bg-green-200 dark:hover:bg-green-900/50 rounded-lg text-xs font-medium text-green-700 dark:text-green-400 transition-colors">MCP Integration</a>
+    </div>
+
+    <a href="/settings/api-docs"
+      class="brand-gradient text-white px-6 py-2.5 rounded-full font-bold shadow-lg btn-hover-effect transition-all inline-flex items-center gap-2">
+      <i data-lucide="book-open" class="w-4 h-4"></i>
+      View Full Documentation
+    </a>
+  </div>
+
+</div>
+
+<script>
+  function getAuthHeaders(extra = {}) {
+    const token = document.cookie.split('; ').find(c => c.startsWith('access_token='))?.split('=')[1];
+    const headers = { ...extra };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
+  }
+
+  function aiSettings() {
+    return {
+      apiKey: '',
+      model: 'anthropic/claude-3.5-haiku',
+      keySet: false,
+      keyHint: '',
+      loaded: false,
+      saving: false,
+      saved: false,
+      error: '',
+
+      async init() {
+        try {
+          const res = await fetch('/api/settings/', { headers: getAuthHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            this.keySet = data.openrouter_api_key_set;
+            this.keyHint = data.openrouter_api_key_hint;
+            this.model = data.llm_model || 'anthropic/claude-3.5-haiku';
+          }
+        } catch (e) { /* ignore */ }
+        this.loaded = true;
+      },
+
+      async save() {
+        this.saving = true;
+        this.saved = false;
+        this.error = '';
+        const body = { llm_model: this.model };
+        if (this.apiKey.trim()) body.openrouter_api_key = this.apiKey.trim();
+        try {
+          const res = await fetch('/api/settings/', {
+            method: 'PATCH',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.keySet = data.openrouter_api_key_set;
+            this.keyHint = data.openrouter_api_key_hint;
+            this.model = data.llm_model;
+            this.apiKey = '';
+            this.saved = true;
+            setTimeout(() => this.saved = false, 3000);
+          } else {
+            this.error = 'Failed to save';
+          }
+        } catch (e) {
+          this.error = 'Network error';
+        }
+        this.saving = false;
+      },
+    };
+  }
+
+  function apiKeyManager() {
+    return {
+      keys: [],
+      newKeyName: '',
+      newRawKey: null,
+      creating: false,
+      loading: true,
+      copied: false,
+
+      async init() {
+        await this.loadKeys();
+      },
+
+      async loadKeys() {
+        this.loading = true;
+        try {
+          const res = await fetch('/api/auth/api-keys', {
+            headers: getAuthHeaders(),
+          });
+          if (res.ok) this.keys = await res.json();
+        } catch (e) { /* ignore */ }
+        this.loading = false;
+      },
+
+      async createKey() {
+        if (!this.newKeyName.trim() || this.creating) return;
+        this.creating = true;
+        this.newRawKey = null;
+        try {
+          const res = await fetch('/api/auth/api-keys', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ name: this.newKeyName.trim() })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.newRawKey = data.key;
+            this.newKeyName = '';
+            await this.loadKeys();
+          }
+        } catch (e) { /* ignore */ }
+        this.creating = false;
+      },
+
+      async revokeKey(id, name) {
+        if (!confirm(`Revoke API key "${name}"? This cannot be undone.`)) return;
+        try {
+          await fetch(`/api/auth/api-keys/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          await this.loadKeys();
+          if (this.newRawKey) this.newRawKey = null;
+        } catch (e) { /* ignore */ }
+      },
+
+      copyNewKey() {
+        const text = document.getElementById('new-api-key').value;
+        const onSuccess = () => { this.copied = true; setTimeout(() => this.copied = false, 3000); };
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(onSuccess).catch(() => { _fallbackCopy(text); onSuccess(); });
+        } else { _fallbackCopy(text); onSuccess(); }
+      }
+    }
+  }
+
+  function proxySettings() {
+    return {
+      proxyUrl: '{{ proxy_url or "" }}',
+      proxyEnabled: {{ 'true' if proxy_url else 'false' }},
+      saveResult: null,
+      saveMessage: '',
+
+      async saveProxy() {
+        this.saveResult = null;
+        try {
+          const res = await fetch('/api/settings', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ proxy_url: this.proxyUrl })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.proxyEnabled = data.proxy_enabled;
+            this.saveResult = 'success';
+            this.saveMessage = this.proxyUrl
+              ? 'Proxy saved — Playwright + Proxy enabled'
+              : 'Proxy removed — Proxy tier disabled';
+          } else {
+            this.saveResult = 'error';
+            this.saveMessage = 'Failed to save proxy settings';
+          }
+        } catch (e) {
+          this.saveResult = 'error';
+          this.saveMessage = 'Network error: ' + e.message;
+        }
+        setTimeout(() => this.saveResult = null, 5000);
+      },
+
+      async clearProxy() {
+        this.proxyUrl = '';
+        await this.saveProxy();
+      }
+    }
+  }
+
+  function _fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+  }
+
+  function copyToClipboard(inputId, button) {
+    const text = document.getElementById(inputId).value;
+    const onSuccess = () => {
+      const icon = button.querySelector('i');
+      icon.setAttribute('data-lucide', 'check');
+      lucide.createIcons();
+      setTimeout(() => { icon.setAttribute('data-lucide', 'copy'); lucide.createIcons(); }, 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(onSuccess).catch(() => { _fallbackCopy(text); onSuccess(); });
+    } else { _fallbackCopy(text); onSuccess(); }
+  }
+
+  function webhookSettings() {
+    return {
+      exportUrl: localStorage.getItem('webhook_export_url') || '',
+      autoSendOnComplete: localStorage.getItem('webhook_auto_send') === 'true',
+      includeMetadata: localStorage.getItem('webhook_include_metadata') === 'true',
+      testing: false,
+      testResult: null,
+      testMessage: '',
+      saved: false,
+
+      async testWebhook() {
+        if (!this.exportUrl) return;
+        this.testing = true;
+        this.testResult = null;
+
+        try {
+          const response = await fetch('/api/webhook/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: this.exportUrl })
+          });
+
+          if (response.ok) {
+            this.testResult = 'success';
+            this.testMessage = 'Webhook connection successful!';
+          } else {
+            this.testResult = 'error';
+            this.testMessage = 'Failed to connect to webhook';
+          }
+        } catch (e) {
+          this.testResult = 'error';
+          this.testMessage = 'Network error: ' + e.message;
+        }
+
+        this.testing = false;
+      },
+
+      saveSettings() {
+        localStorage.setItem('webhook_export_url', this.exportUrl);
+        localStorage.setItem('webhook_auto_send', this.autoSendOnComplete);
+        localStorage.setItem('webhook_include_metadata', this.includeMetadata);
+        this.saved = true;
+        setTimeout(() => this.saved = false, 3000);
+      }
+    }
+  }
+</script>
+{% endblock %}

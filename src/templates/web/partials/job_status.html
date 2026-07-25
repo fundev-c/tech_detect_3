@@ -1,0 +1,140 @@
+{% if job %}
+<div
+  class="bg-white dark:bg-gray-900 rounded-xl border border-stone-200 dark:border-gray-700 p-6"
+  data-status="{{ job.status }}"
+>
+  <!-- Progress Bar (for running jobs) -->
+  {% if job.status == 'running' %}
+  <div class="mb-6">
+    <div class="h-2 bg-stone-100 dark:bg-gray-800 rounded-full overflow-hidden">
+      <div class="h-full bg-running progress-indeterminate" style="width: 25%;"></div>
+    </div>
+    <p class="text-xs text-running mt-2 text-center">
+      {% if data_count is defined and data_count > 0 %}
+        Extracting content...
+      {% else %}
+        Discovering URLs...
+      {% endif %}
+    </p>
+  </div>
+  {% elif job.status == 'completed' %}
+  <div class="mb-6">
+    <div class="h-2 bg-success/20 rounded-full overflow-hidden">
+      <div class="h-full bg-success" style="width: 100%;"></div>
+    </div>
+    <p class="text-xs text-success mt-2 text-center">Completed successfully</p>
+  </div>
+  {% elif job.status == 'failed' %}
+  <div class="mb-6">
+    <div class="h-2 bg-error/20 rounded-full overflow-hidden">
+      <div class="h-full bg-error" style="width: 100%;"></div>
+    </div>
+    <p class="text-xs text-error mt-2 text-center">Failed</p>
+  </div>
+  {% elif job.status == 'cancelled' %}
+  <div class="mb-6">
+    <div class="h-2 bg-stone-200 dark:bg-gray-700 rounded-full overflow-hidden">
+      <div class="h-full bg-stone-400 dark:bg-gray-500" style="width: 100%;"></div>
+    </div>
+    <p class="text-xs text-stone-500 dark:text-gray-400 mt-2 text-center">Cancelled by user</p>
+  </div>
+  {% endif %}
+
+  <!-- Stats Grid -->
+  <div class="grid grid-cols-3 gap-4">
+    <!-- Pages Scraped -->
+    <div class="text-center p-4 bg-stone-50 dark:bg-gray-800 rounded-lg">
+      <p class="text-2xl font-semibold text-charcoal dark:text-gray-100">{{ job.pages_scraped }}</p>
+      <p class="text-xs text-stone-400 uppercase tracking-wide mt-1">Pages</p>
+    </div>
+
+    <!-- Data Found -->
+    <div class="text-center p-4 bg-stone-50 dark:bg-gray-800 rounded-lg">
+      <p class="text-2xl font-semibold text-charcoal dark:text-gray-100">{{ data_count }}</p>
+      <p class="text-xs text-stone-400 uppercase tracking-wide mt-1">Items Found</p>
+    </div>
+
+    <!-- Duration -->
+    <div class="text-center p-4 bg-stone-50 dark:bg-gray-800 rounded-lg">
+      <p class="text-2xl font-semibold text-charcoal dark:text-gray-100">
+        {% if job.duration_ms %}
+          {% set seconds = (job.duration_ms / 1000) | int %}
+          {% if seconds < 60 %}
+            {{ seconds }}s
+          {% else %}
+            {{ (seconds / 60) | int }}m {{ seconds % 60 }}s
+          {% endif %}
+        {% elif job.status == 'running' and elapsed_ms is defined and elapsed_ms %}
+          {% set seconds = (elapsed_ms / 1000) | int %}
+          <span class="text-running">
+            {% if seconds < 60 %}
+              {{ seconds }}s
+            {% else %}
+              {{ (seconds / 60) | int }}m {{ seconds % 60 }}s
+            {% endif %}
+          </span>
+        {% else %}
+          -
+        {% endif %}
+      </p>
+      <p class="text-xs text-stone-400 uppercase tracking-wide mt-1">Duration</p>
+    </div>
+  </div>
+
+  <!-- Data Type Breakdown (completed/failed jobs) -->
+  {% if type_counts is defined and type_counts %}
+  <div class="mt-4 pt-4 border-t border-stone-100 dark:border-gray-700">
+    <p class="text-xs text-stone-400 uppercase tracking-wide mb-2 text-center">Data Breakdown</p>
+    <div class="flex flex-wrap justify-center gap-2">
+      {% for dtype, count in type_counts.items() %}
+      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium
+        {% if dtype == 'article' %}bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400
+        {% elif dtype == 'contact' %}bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400
+        {% elif dtype == 'blog_url' %}bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400
+        {% elif dtype == 'tech_stack' %}bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400
+        {% elif dtype == 'resource' %}bg-pink-50 dark:bg-pink-900/30 text-pink-700 dark:text-pink-400
+        {% elif dtype == 'pricing' %}bg-stone-100 dark:bg-gray-800 text-stone-600 dark:text-gray-400
+        {% else %}bg-stone-100 dark:bg-gray-800 text-stone-600 dark:text-gray-400{% endif %}
+      ">
+        {{ dtype | replace('_', ' ') | title }}
+        <span class="font-bold">{{ count }}</span>
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Strategy Used -->
+  {% if job.strategy_used %}
+  <div class="mt-4 pt-4 border-t border-stone-100 dark:border-gray-700 text-center">
+    <span class="text-xs text-stone-400 uppercase tracking-wide">Strategy: </span>
+    <span class="text-sm text-charcoal dark:text-gray-300">
+      {% if job.strategy_used == 'playwright' %}
+        <span class="inline-flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-success"></span>
+          Playwright
+        </span>
+      {% elif job.strategy_used == 'playwright_proxy' %}
+        <span class="inline-flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-warning"></span>
+          Playwright + Proxy
+        </span>
+      {% elif job.strategy_used in ('basic_http', 'headless_browser', 'headless_proxy') %}
+        <span class="inline-flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-stone-400"></span>
+          Playwright (legacy)
+        </span>
+      {% else %}
+        {{ job.strategy_used }}
+      {% endif %}
+    </span>
+  </div>
+  {% endif %}
+</div>
+
+
+{% else %}
+<div class="bg-white dark:bg-gray-900 rounded-xl border border-stone-200 dark:border-gray-700 p-6 text-center">
+  <p class="text-stone-400 dark:text-gray-500">Job not found</p>
+</div>
+{% endif %}

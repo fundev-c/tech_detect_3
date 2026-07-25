@@ -1,0 +1,599 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - LakeStream{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+  <!-- Page Header -->
+  <div>
+    <h1 class="text-3xl font-extrabold text-navy dark:text-gray-100">Dashboard</h1>
+    <p class="text-slate-500 dark:text-gray-400 mt-1">Monitor your scraping jobs and extract B2B data</p>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="card p-6 group hover:shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-slate-100 dark:bg-gray-800 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="briefcase" class="w-5 h-5 text-slate-500"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-navy dark:text-gray-100 stat-value">{{ stats.total_jobs }}</p>
+      <p class="text-xs text-slate-400 uppercase tracking-wide mt-1">Total Jobs</p>
+    </div>
+
+    <div class="card p-6 group hover:shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-blue-50 dark:bg-blue-900/30 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="loader" class="w-5 h-5 text-blue-500"></i>
+        </div>
+        {% if stats.running_jobs > 0 %}
+        <span class="status-dot status-dot-running"></span>
+        {% endif %}
+      </div>
+      <p class="text-3xl font-bold text-running stat-value">{{ stats.running_jobs }}</p>
+      <p class="text-xs text-slate-400 uppercase tracking-wide mt-1">Running Now</p>
+    </div>
+
+    <div class="card p-6 group hover:shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-green-50 dark:bg-green-900/30 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="check-circle" class="w-5 h-5 text-green-500"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-navy dark:text-gray-100 stat-value">{{ stats.success_rate | default('0') }}%</p>
+      <p class="text-xs text-slate-400 uppercase tracking-wide mt-1">Success Rate</p>
+    </div>
+
+    <div class="card p-6 group hover:shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-purple-50 dark:bg-purple-900/30 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+          <i data-lucide="globe" class="w-5 h-5 text-purple-500"></i>
+        </div>
+      </div>
+      <p class="text-3xl font-bold text-navy dark:text-gray-100 stat-value">{{ stats.total_domains | default('0') }}</p>
+      <p class="text-xs text-slate-400 uppercase tracking-wide mt-1">Domains Scraped</p>
+    </div>
+  </div>
+
+  <!-- Quick Start Card (Enhanced with glassmorphic dropdown) -->
+  <div class="card p-6 relative" x-data="quickScrape()" id="quick-start">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-10 h-10 bg-green-50 dark:bg-green-900/30 rounded-xl flex items-center justify-center">
+        <i data-lucide="zap" class="w-5 h-5 text-green-600"></i>
+      </div>
+      <div>
+        <h2 class="font-bold text-navy dark:text-gray-100">Quick Start</h2>
+        <p class="text-xs text-slate-400">Enter a URL to start scraping — customize options below</p>
+      </div>
+    </div>
+
+    <!-- URL Input + Scrape Button Row -->
+    <div class="relative">
+      <div class="flex gap-3">
+        <input
+          type="text"
+          x-model="domain"
+          @input="showPanel = domain.length > 0"
+          @focus="if(domain.length > 0) showPanel = true"
+          @keydown.enter.prevent="submit()"
+          placeholder="Enter website URL (e.g. example.com)"
+          class="input input-lg flex-1"
+          :class="{ 'border-error': errors.domain }"
+          id="quick-start-input"
+        >
+        <button
+          @click="submit()"
+          :disabled="loading || !domain"
+          class="brand-gradient text-white px-8 py-3.5 rounded-full font-bold shadow-lg
+            btn-hover-effect transition-all disabled:opacity-50 flex items-center gap-2 flex-shrink-0"
+          id="start-scrape-btn"
+        >
+          <template x-if="!loading">
+            <span class="flex items-center gap-2">
+              <i data-lucide="globe" class="w-5 h-5"></i>
+              Scrape
+            </span>
+          </template>
+          <template x-if="loading">
+            <div class="spinner border-white border-t-transparent"></div>
+          </template>
+        </button>
+      </div>
+      <p x-show="errors.domain" x-text="errors.domain" class="mt-2 text-sm text-error"></p>
+
+      <!-- Glassmorphic Dropdown Panel -->
+      <div
+        x-show="showPanel"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 transform -translate-y-2"
+        x-transition:enter-end="opacity-100 transform translate-y-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        @click.outside="showPanel = false"
+        class="absolute left-0 right-0 mt-3 z-20 glass-dropdown rounded-2xl p-6 space-y-5"
+        x-cloak
+      >
+        <!-- Data Types Grid -->
+        <div>
+          <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
+            What to extract
+          </label>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <template x-for="dt in allDataTypes" :key="dt.value">
+              <label
+                class="flex items-center gap-2.5 cursor-pointer p-2.5 rounded-xl border-2
+                  transition-all text-sm"
+                :class="dataTypes.includes(dt.value)
+                  ? 'border-brand-red bg-red-50/30 text-navy font-medium'
+                  : 'border-slate-200 text-slate-500 hover:border-slate-300'"
+              >
+                <input
+                  type="checkbox"
+                  :value="dt.value"
+                  x-model="dataTypes"
+                  class="w-4 h-4 rounded border-slate-300 text-brand-red focus:ring-brand-red/20"
+                >
+                <span x-text="dt.label"></span>
+              </label>
+            </template>
+          </div>
+        </div>
+
+        <!-- Advanced Options (collapsed by default) -->
+        <div class="border-t border-slate-200/50 pt-4">
+          <button
+            type="button"
+            @click="showAdvanced = !showAdvanced"
+            class="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wide
+              hover:text-navy transition-colors"
+          >
+            <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+            Advanced options
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"
+              :class="showAdvanced ? 'rotate-180' : ''"></i>
+          </button>
+          <div x-show="showAdvanced" x-transition class="mt-3 space-y-3">
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">Max pages</label>
+              <input type="range" x-model="maxPages" min="10" max="500" step="10"
+                class="flex-1 accent-brand-red">
+              <span class="text-xs font-bold text-navy w-10 text-right" x-text="maxPages"></span>
+            </div>
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">Template</label>
+              <select x-model="templateId" class="select text-sm flex-1">
+                <option value="">Auto-detect (recommended)</option>
+                {% for template in templates %}
+                <option value="{{ template.id }}">{{ template.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">Scraping Tier</label>
+              <select x-model="scrapingTier" class="select text-sm flex-1">
+                <option value="auto">Auto (Adaptive - Recommended)</option>
+                <option value="playwright">Playwright (~$0.003/req)</option>
+                <option value="proxy">Playwright + Proxy (~$0.0035/req)</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">Priority</label>
+              <select x-model.number="priority" class="select text-sm flex-1">
+                <option value="1">Low</option>
+                <option value="5" selected>Normal</option>
+                <option value="10">High</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">Raw only</label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" x-model="rawOnly" class="w-4 h-4 rounded accent-brand-red">
+                <span class="text-xs text-slate-500">Save raw page content only (skip extraction)</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-4">
+              <label class="text-xs text-slate-500 w-24">AI Extraction</label>
+              <select
+                x-model="llmMode"
+                :disabled="!llmAvailable || rawOnly"
+                class="select text-sm flex-1"
+                :class="(!llmAvailable || rawOnly) ? 'opacity-50 cursor-not-allowed' : ''"
+              >
+                <option value="off">Off — CSS parsers only (default, free)</option>
+                <option value="fallback" x-bind:disabled="!llmAvailable">CSS + AI (hybrid, higher quality)</option>
+                <option value="only" x-bind:disabled="!llmAvailable">AI only (highest quality, highest cost)</option>
+              </select>
+            </div>
+            <p x-show="!llmAvailable" class="text-xs text-slate-400 ml-[6.5rem]">
+              Configure OpenRouter API key in
+              <a href="/settings" class="text-accent hover:underline">Settings</a>
+              to enable AI modes.
+            </p>
+            <p x-show="llmAvailable && llmMode === 'fallback'" class="text-xs text-slate-500 ml-[6.5rem]">
+              Runs CSS extractors first, then LLM on every page for richer extraction. ~$0.003/page.
+            </p>
+            <p x-show="llmAvailable && llmMode === 'only'" class="text-xs text-slate-500 ml-[6.5rem]">
+              Skips CSS parsers entirely. LLM extracts every page. ~$0.005/page.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- YouTube Transcript Card -->
+  <div class="card p-6" x-data="youtubeTranscript()">
+    <div class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-red-50 dark:bg-red-900/30 rounded-xl flex items-center justify-center">
+          <svg class="w-5 h-5 text-red-600" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="font-bold text-navy dark:text-gray-100">YouTube Transcript</h2>
+          <p class="text-xs text-slate-400">Extract transcripts from any YouTube video instantly</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          @click="$dispatch('open-mcp-guide')"
+          class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-600 transition-colors flex items-center gap-1.5"
+          title="Connect to AI tools via MCP"
+        >
+          <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+          MCP
+        </button>
+        <a href="/settings/api-docs#youtube-transcript"
+          class="text-xs text-slate-400 hover:text-brand-red transition-colors flex items-center gap-1">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          API Docs
+        </a>
+      </div>
+    </div>
+
+    <!-- URL Input -->
+    <div class="flex gap-3">
+      <input
+        type="text"
+        x-model="url"
+        @keydown.enter.prevent="extract()"
+        placeholder="Paste YouTube URL (e.g. https://youtube.com/watch?v=...)"
+        class="input input-lg flex-1"
+        :class="{ 'border-error': error }"
+      >
+      <button
+        @click="extract()"
+        :disabled="loading || !url"
+        class="bg-red-600 hover:bg-red-700 text-white px-8 py-3.5 rounded-full font-bold shadow-lg
+          transition-all disabled:opacity-50 flex items-center gap-2 flex-shrink-0"
+      >
+        <span x-show="!loading" class="flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          Extract
+        </span>
+        <span x-show="loading" x-cloak>
+          <div class="spinner border-white border-t-transparent"></div>
+        </span>
+      </button>
+    </div>
+
+    <!-- Error Message -->
+    <p x-show="error" x-text="error" class="mt-2 text-sm text-error" x-cloak></p>
+
+    <!-- Results -->
+    <div x-show="result" x-transition class="mt-6 space-y-4" x-cloak>
+      <!-- Video Info Bar -->
+      <div class="bg-slate-50 dark:bg-gray-800 rounded-2xl p-4 flex items-start gap-4">
+        <img
+          x-show="result && result.metadata && result.metadata.thumbnail_url"
+          :src="result?.metadata?.thumbnail_url"
+          class="w-24 h-auto rounded-xl flex-shrink-0"
+          alt="Video thumbnail"
+        >
+        <div class="flex-1 min-w-0">
+          <h3 class="font-bold text-navy dark:text-gray-100 text-sm truncate" x-text="result?.metadata?.title || 'Untitled'"></h3>
+          <p class="text-xs text-slate-500 mt-0.5" x-text="result?.metadata?.channel || ''"></p>
+          <div class="flex items-center gap-4 mt-2 text-xs text-slate-400">
+            <span x-show="result?.duration_seconds">
+              <svg class="w-3 h-3 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-width="2"/><path stroke-linecap="round" stroke-width="2" d="M12 6v6l4 2"/></svg>
+              <span x-text="formatDuration(result?.duration_seconds)"></span>
+            </span>
+            <span>
+              <svg class="w-3 h-3 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2" d="M17 10H3M21 6H3M21 14H3M17 18H3"/></svg>
+              <span x-text="(result?.transcript_text || '').split(/\s+/).length + ' words'"></span>
+            </span>
+            <span x-show="result?.language">
+              <svg class="w-3 h-3 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-width="2"/><path stroke-width="2" d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+              <span x-text="result?.language"></span>
+              <span x-show="result?.is_generated" class="text-warning">(auto-generated)</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transcript Text -->
+      <div class="relative">
+        <div
+          class="bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 rounded-2xl p-4 max-h-80 overflow-y-auto text-sm text-slate-700 dark:text-gray-300 leading-relaxed font-mono whitespace-pre-wrap"
+          x-text="result?.transcript_text"
+        ></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-3">
+        <button
+          @click="copyTranscript()"
+          class="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-slate-200 dark:border-gray-600 rounded-xl font-medium text-sm text-slate-600 dark:text-gray-300 hover:border-brand-red transition-colors flex items-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke-width="2"/><path stroke-width="2" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          <span x-text="copied ? 'Copied!' : 'Copy Transcript'"></span>
+        </button>
+        <button
+          @click="downloadTxt()"
+          class="px-4 py-2 bg-white dark:bg-gray-800 border-2 border-slate-200 dark:border-gray-600 rounded-xl font-medium text-sm text-slate-600 dark:text-gray-300 hover:border-brand-red transition-colors flex items-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Download .txt
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracked Domains Health Summary -->
+  {% if tracked_domains %}
+  <div class="card overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-gray-700 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 bg-slate-100 dark:bg-gray-800 rounded-lg flex items-center justify-center">
+          <i data-lucide="shield-check" class="w-4 h-4 text-slate-500"></i>
+        </div>
+        <h2 class="font-bold text-navy dark:text-gray-100">Tracked Sites</h2>
+        <span class="badge badge-neutral">{{ tracked_domains | length }}</span>
+      </div>
+      <a href="/domains" class="text-sm text-brand-red hover:underline font-medium flex items-center gap-1">
+        Manage
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </a>
+    </div>
+    <div class="divide-y divide-slate-100 dark:divide-gray-700">
+      {% for td in tracked_domains[:5] %}
+      <div class="px-6 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          {% set health_info = domain_health.get(td.domain, {}) %}
+          {% set rate = ((health_info.get('success_rate', 0) or 0) * 100) | int %}
+          <div class="w-2.5 h-2.5 rounded-full
+            {% if rate >= 80 %}bg-success{% elif rate >= 50 %}bg-warning{% else %}bg-error{% endif %}">
+          </div>
+          <a href="/domains/{{ td.domain }}" class="font-medium text-navy dark:text-gray-100 hover:text-brand-red text-sm">
+            {{ td.domain }}
+          </a>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-slate-400">
+          <span class="capitalize">{{ td.scrape_frequency }}</span>
+          <span>Next: {{ td.next_scrape_at | timeago if td.next_scrape_at else 'pending' }}</span>
+          <span class="font-medium
+            {% if rate >= 80 %}text-success{% elif rate >= 50 %}text-warning{% else %}text-error{% endif %}">
+            {{ rate }}%
+          </span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Recent Jobs Section -->
+  <div class="card overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-gray-700 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 bg-slate-100 dark:bg-gray-800 rounded-lg flex items-center justify-center">
+          <i data-lucide="clock" class="w-4 h-4 text-slate-500"></i>
+        </div>
+        <h2 class="font-bold text-navy dark:text-gray-100">Recent Jobs</h2>
+      </div>
+      <a href="/jobs" class="text-sm text-brand-red hover:underline font-medium flex items-center gap-1">
+        View all
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </a>
+    </div>
+
+    <div
+      id="recent-jobs"
+      hx-get="/partials/recent-jobs"
+      hx-trigger="load, every 10s"
+      hx-swap="innerHTML"
+    >
+      <!-- Recent jobs load here -->
+      <div class="p-8 text-center">
+        <div class="spinner mx-auto mb-3"></div>
+        <p class="text-sm text-slate-400">Loading recent jobs...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Domains Section -->
+  <div class="card overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-gray-700 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 bg-slate-100 dark:bg-gray-800 rounded-lg flex items-center justify-center">
+          <i data-lucide="globe-2" class="w-4 h-4 text-slate-500"></i>
+        </div>
+        <h2 class="font-bold text-navy dark:text-gray-100">Top Domains</h2>
+      </div>
+      <a href="/domains" class="text-sm text-brand-red hover:underline font-medium flex items-center gap-1">
+        View all
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </a>
+    </div>
+
+    <div
+      id="top-domains"
+      hx-get="/partials/top-domains"
+      hx-trigger="load"
+      hx-swap="innerHTML"
+    >
+      <!-- Top domains load here -->
+      <div class="p-8 text-center">
+        <p class="text-sm text-slate-400">Loading domains...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Tip -->
+  <div class="brand-gradient-subtle rounded-3xl p-6 flex items-start gap-5">
+    <div class="w-12 h-12 brand-gradient rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg">
+      <i data-lucide="lightbulb" class="w-6 h-6 text-white"></i>
+    </div>
+    <div class="flex-1">
+      <p class="font-bold text-navy">First time here?</p>
+      <p class="text-sm text-slate-600 mt-1 leading-relaxed">
+        We automatically detect WordPress, HubSpot, and Webflow sites and use optimized extraction strategies.
+        Just enter a URL and we'll handle the rest. Want to integrate with n8n?
+        <a href="/settings" class="text-brand-red hover:underline font-medium">Configure webhooks</a>
+      </p>
+    </div>
+    <a href="/help" class="hidden md:flex px-4 py-2 bg-white border-2 border-slate-200 rounded-xl font-medium text-slate-600 hover:border-brand-red transition-colors items-center gap-2 flex-shrink-0">
+      <i data-lucide="book-open" class="w-4 h-4"></i>
+      Learn More
+    </a>
+  </div>
+
+</div>
+
+<!-- MCP Connection Guide Modal -->
+<div x-data="mcpGuide()" @open-mcp-guide.window="open = true">
+  <template x-if="open">
+    <div class="fixed inset-0 z-50 flex items-center justify-center" @keydown.escape.window="open = false">
+      <div class="absolute inset-0 bg-navy/60 backdrop-blur-sm" @click="open = false"></div>
+      <div class="relative bg-white rounded-3xl shadow-2xl max-w-lg w-full mx-4 p-8 max-h-[90vh] overflow-y-auto">
+        <button @click="open = false" class="absolute top-4 right-4 text-slate-400 hover:text-navy">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+
+        <div class="flex items-center gap-3 mb-6">
+          <div class="w-12 h-12 brand-gradient rounded-2xl flex items-center justify-center shadow-lg">
+            <i data-lucide="cpu" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <h3 class="text-xl font-bold text-navy">Connect to AI Tools</h3>
+            <p class="text-sm text-slate-500">Use LakeStream tools from your favorite AI client via MCP</p>
+          </div>
+        </div>
+
+        <!-- Tab Buttons -->
+        <div class="flex gap-2 mb-6">
+          <button @click="tab = 'claude-code'"
+            :class="tab === 'claude-code' ? 'bg-navy text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            class="px-4 py-2 rounded-xl text-sm font-medium transition-colors">
+            Claude Code
+          </button>
+          <button @click="tab = 'claude-desktop'"
+            :class="tab === 'claude-desktop' ? 'bg-navy text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            class="px-4 py-2 rounded-xl text-sm font-medium transition-colors">
+            Claude Desktop
+          </button>
+          <button @click="tab = 'other'"
+            :class="tab === 'other' ? 'bg-navy text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            class="px-4 py-2 rounded-xl text-sm font-medium transition-colors">
+            Cursor / Other
+          </button>
+        </div>
+
+        <!-- Claude Code Tab -->
+        <div x-show="tab === 'claude-code'" class="space-y-4">
+          <p class="text-sm text-slate-600">Add this to your project's <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">.mcp.json</code> file:</p>
+          <div class="bg-slate-900 rounded-xl p-4 text-sm font-mono text-green-400 overflow-x-auto">
+            <pre>{
+  "mcpServers": {
+    "lakestream": {
+      "command": "python",
+      "args": ["-m", "src.mcp_server"],
+      "cwd": "/path/to/LakeStream"
+    }
+  }
+}</pre>
+          </div>
+          <p class="text-xs text-slate-500">Replace <code class="bg-slate-100 px-1 rounded">/path/to/LakeStream</code> with your actual project path. Claude Code will automatically discover and use all LakeStream MCP tools.</p>
+        </div>
+
+        <!-- Claude Desktop Tab -->
+        <div x-show="tab === 'claude-desktop'" class="space-y-4" x-cloak>
+          <p class="text-sm text-slate-600">Add this to your <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">claude_desktop_config.json</code>:</p>
+          <div class="bg-slate-900 rounded-xl p-4 text-sm font-mono text-green-400 overflow-x-auto">
+            <pre>{
+  "mcpServers": {
+    "lakestream": {
+      "command": "python",
+      "args": ["-m", "src.mcp_server"],
+      "cwd": "/path/to/LakeStream"
+    }
+  }
+}</pre>
+          </div>
+          <p class="text-xs text-slate-500">Config file location:
+            <br>macOS: <code class="bg-slate-100 px-1 rounded">~/Library/Application Support/Claude/claude_desktop_config.json</code>
+            <br>Windows: <code class="bg-slate-100 px-1 rounded">%APPDATA%/Claude/claude_desktop_config.json</code>
+          </p>
+        </div>
+
+        <!-- Other Tab -->
+        <div x-show="tab === 'other'" class="space-y-4" x-cloak>
+          <p class="text-sm text-slate-600">For Cursor, Windsurf, or any MCP-compatible client, add this server configuration:</p>
+          <div class="bg-slate-900 rounded-xl p-4 text-sm font-mono text-green-400 overflow-x-auto">
+            <pre>{
+  "command": "python",
+  "args": ["-m", "src.mcp_server"],
+  "cwd": "/path/to/LakeStream",
+  "transport": "stdio"
+}</pre>
+          </div>
+          <p class="text-xs text-slate-500">Check your client's documentation for the specific config file location and format. The MCP server uses stdio transport by default.</p>
+        </div>
+
+        <!-- Available Tools -->
+        <div class="mt-6 pt-6 border-t border-slate-200">
+          <h4 class="text-sm font-bold text-navy mb-3">Available MCP Tools</h4>
+          <div class="space-y-2 text-sm">
+            <div class="flex items-start gap-2">
+              <span class="bg-green-100 text-green-700 text-xs font-bold px-2 py-0.5 rounded mt-0.5">NEW</span>
+              <div>
+                <span class="font-medium text-navy">extract_youtube_transcript</span>
+                <span class="text-slate-500"> — Get transcript from any YouTube video</span>
+              </div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="bg-green-100 text-green-700 text-xs font-bold px-2 py-0.5 rounded mt-0.5">NEW</span>
+              <div>
+                <span class="font-medium text-navy">extract_blog_content</span>
+                <span class="text-slate-500"> — Extract content from any web page</span>
+              </div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="bg-slate-100 text-slate-500 text-xs font-bold px-2 py-0.5 rounded mt-0.5">CORE</span>
+              <div>
+                <span class="font-medium text-navy">submit_scrape_job, get_job_status, get_job_results</span>
+                <span class="text-slate-500"> — Full domain scraping</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <a href="/settings/api-docs#mcp-integration"
+            class="text-sm text-brand-red hover:underline font-medium flex items-center gap-1">
+            View full API & MCP documentation
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+
+{% endblock %}

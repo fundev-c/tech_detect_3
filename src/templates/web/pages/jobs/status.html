@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Job: {{ job.domain }} - LakeStream{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+
+  <!-- Back Link -->
+  <a href="/jobs" class="text-sm text-accent hover:underline inline-block">&larr; Back to Jobs</a>
+
+  <!-- Job Header -->
+  <div class="bg-white dark:bg-gray-900 rounded-xl border border-stone-200 dark:border-gray-700 p-6">
+    <div class="flex items-start justify-between">
+      <div>
+        <h1 class="text-2xl font-semibold text-charcoal dark:text-gray-100">{{ job.domain }}</h1>
+        <p class="text-slate dark:text-gray-400 mt-1">Started {{ job.created_at | timeago }}</p>
+      </div>
+
+      <!-- Status Badge -->
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-full
+        {% if job.status == 'running' %}bg-running/10 text-running
+        {% elif job.status == 'completed' %}bg-success/10 text-success
+        {% elif job.status == 'failed' %}bg-error/10 text-error
+        {% elif job.status == 'cancelled' %}bg-stone-200 dark:bg-gray-700 text-stone-600 dark:text-gray-400
+        {% else %}bg-warning/10 text-warning{% endif %}
+      ">
+        {% if job.status == 'running' %}
+          <span class="w-2 h-2 rounded-full bg-current animate-pulse-gentle"></span>
+        {% else %}
+          <span class="w-2 h-2 rounded-full bg-current"></span>
+        {% endif %}
+        <span class="text-sm font-medium capitalize">{{ job.status }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Status Panel (polls while running) -->
+  <div
+    id="job-status-panel"
+    hx-get="/partials/job/{{ job.id }}/status"
+    hx-trigger="{% if job.status == 'running' %}every 2s{% endif %}"
+    hx-swap="innerHTML"
+  >
+    {% include "partials/job_status.html" %}
+  </div>
+
+  <!-- Actions -->
+  <div class="flex items-center gap-4">
+    {% if job.status == 'completed' %}
+      <a
+        href="/results?domain={{ job.domain }}"
+        class="flex-1 py-3 px-4 bg-accent text-white font-medium rounded-lg hover:bg-accent-dark transition-colors text-center"
+      >
+        View Results
+      </a>
+      <a
+        href="/download/job/{{ job.id }}"
+        class="py-3 px-4 bg-white dark:bg-gray-800 border border-stone-200 dark:border-gray-600 text-charcoal dark:text-gray-100 font-medium rounded-lg hover:bg-stone-50 dark:hover:bg-gray-700 transition-colors flex items-center gap-2"
+      >
+        <i data-lucide="download" class="w-4 h-4"></i>
+        Download CSV
+      </a>
+      <a
+        href="/download/job/{{ job.id }}/json"
+        class="py-3 px-4 bg-white dark:bg-gray-800 border border-stone-200 dark:border-gray-600 text-charcoal dark:text-gray-100 font-medium rounded-lg hover:bg-stone-50 dark:hover:bg-gray-700 transition-colors"
+      >
+        Export JSON
+      </a>
+    {% elif job.status == 'running' %}
+      <div class="flex-1 py-3 px-4 bg-stone-100 dark:bg-gray-800 text-stone-400 dark:text-gray-500 font-medium rounded-lg text-center">
+        <span class="flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+          </svg>
+          Scraping in progress...
+        </span>
+      </div>
+      <button
+        hx-post="/jobs/{{ job.id }}/cancel"
+        hx-swap="none"
+        class="py-3 px-4 bg-white dark:bg-gray-800 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 font-medium rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center gap-2"
+      >
+        <i data-lucide="square" class="w-4 h-4"></i>
+        Cancel
+      </button>
+    {% elif job.status in ('failed', 'cancelled') %}
+      <form method="POST" action="/jobs/{{ job.id }}/retry">
+        <button
+          type="submit"
+          class="flex-1 py-3 px-4 bg-accent text-white font-medium rounded-lg hover:bg-accent-dark transition-colors flex items-center justify-center gap-2"
+        >
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          Retry Job
+        </button>
+      </form>
+    {% else %}
+      {# pending #}
+      <div class="flex-1 py-3 px-4 bg-stone-100 dark:bg-gray-800 text-stone-400 dark:text-gray-500 font-medium rounded-lg text-center">
+        Queued - waiting to start
+      </div>
+      <button
+        hx-post="/jobs/{{ job.id }}/cancel"
+        hx-swap="none"
+        class="py-3 px-4 bg-white dark:bg-gray-800 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 font-medium rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center gap-2"
+      >
+        <i data-lucide="x" class="w-4 h-4"></i>
+          Cancel
+      </button>
+    {% endif %}
+  </div>
+
+  <!-- Error / Warning Message -->
+  {% if job.error_message %}
+  <div class="{% if job.status == 'failed' %}bg-error/5 border border-error/20{% else %}bg-warning/5 border border-warning/20{% endif %} rounded-xl p-5">
+    <div class="flex items-start gap-3">
+      <svg class="w-5 h-5 {% if job.status == 'failed' %}text-error{% else %}text-warning{% endif %} flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <div>
+        <p class="text-sm font-medium {% if job.status == 'failed' %}text-error{% else %}text-warning{% endif %}">
+          {% if job.status == 'failed' %}Error Details{% else %}Warning{% endif %}
+        </p>
+        <p class="text-sm text-slate dark:text-gray-400 mt-1">{{ job.error_message }}</p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Job Details -->
+  <div class="bg-white dark:bg-gray-900 rounded-xl border border-stone-200 dark:border-gray-700 p-6">
+    <h2 class="text-sm font-medium text-slate dark:text-gray-400 uppercase tracking-wide mb-4">Job Details</h2>
+
+    <dl class="space-y-4">
+      <div class="flex justify-between">
+        <dt class="text-slate dark:text-gray-400">Job ID</dt>
+        <dd class="text-charcoal dark:text-gray-200 font-mono text-sm">{{ job.id }}</dd>
+      </div>
+      <div class="flex justify-between">
+        <dt class="text-slate dark:text-gray-400">Template</dt>
+        <dd class="text-charcoal dark:text-gray-200">{{ job.template_id | title }}</dd>
+      </div>
+      {% if job.strategy_used %}
+      <div class="flex justify-between">
+        <dt class="text-slate dark:text-gray-400">Strategy</dt>
+        <dd class="text-charcoal dark:text-gray-200">
+          {% if job.strategy_used == 'playwright' %}
+            Playwright
+          {% elif job.strategy_used == 'playwright_proxy' %}
+            Playwright + Proxy
+          {% elif job.strategy_used in ('basic_http', 'headless_browser', 'headless_proxy') %}
+            Playwright (legacy)
+          {% else %}
+            {{ job.strategy_used }}
+          {% endif %}
+        </dd>
+      </div>
+      {% endif %}
+      <div class="flex justify-between">
+        <dt class="text-slate dark:text-gray-400">Created</dt>
+        <dd class="text-charcoal dark:text-gray-200">{{ job.created_at.strftime('%Y-%m-%d %H:%M:%S') if job.created_at else '-' }}</dd>
+      </div>
+      {% if job.completed_at %}
+      <div class="flex justify-between">
+        <dt class="text-slate dark:text-gray-400">Completed</dt>
+        <dd class="text-charcoal dark:text-gray-200">{{ job.completed_at.strftime('%Y-%m-%d %H:%M:%S') }}</dd>
+      </div>
+      {% endif %}
+    </dl>
+  </div>
+
+</div>
+
+<script>
+  document.addEventListener('alpine:init', () => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('status');
+    if (status === 'completed') {
+      Alpine.store('toast').show('Scrape completed successfully!', 'success');
+    } else if (status === 'failed') {
+      Alpine.store('toast').show('Scrape job failed. See error details below.', 'error');
+    }
+    if (status) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,154 @@
+import os
+from functools import lru_cache
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    port: int = 3001
+    host: str = "0.0.0.0"
+    debug: bool = False
+    log_level: str = "info"
+    base_url: str = ""
+
+    database_url: str = "postgresql://scraper:scraper_dev@localhost:5433/lakeb2b_scraper"
+    redis_url: str = "redis://localhost:6379"
+
+    brightdata_proxy_url: str = ""
+    smartproxy_url: str = ""
+    custom_proxy_url: str = ""
+    custom_proxy_username: str = ""
+    custom_proxy_password: str = ""
+    proxy_pool_urls: str = ""  # Comma-separated VPS Squid URLs: "http://vps1:3128,http://vps2:3128"
+    # JSON proxy pool with region tags: [{"url":"http://vps1:3128","region":"us"}, ...]
+    # Falls back to parsing proxy_pool_urls if empty.
+    proxy_pool_config: str = ""
+
+    max_concurrent_jobs: int = 10
+    max_scrape_pages_per_job: int = 500
+    default_rate_limit_ms: int = 200
+    # Minimum HTML size before treating as blocked (catches truly empty responses)
+    min_html_bytes: int = 20
+
+    # LightPanda (Zig headless browser via CDP)
+    lightpanda_ws_url: str = ""  # e.g. ws://127.0.0.1:9222 (empty = disabled)
+
+    # LakeCurrent search API
+    lakecurrent_base_url: str = "http://lakecurrent-backend:8001"
+    lakecurrent_timeout: float = 15.0
+    lakecurrent_enabled: bool = True
+
+    # Discovery pipeline
+    discovery_max_search_pages: int = 10
+    discovery_skip_recent_days: int = 7
+    discovery_max_domains_per_query: int = 50
+
+    # Authentication & Multi-tenancy
+    jwt_secret: str = Field(
+        ..., description="JWT signing secret (required, use: openssl rand -hex 32)"
+    )
+    jwt_algorithm: str = "HS256"
+    access_token_expire_hours: int = 24
+
+    # Multi-tenancy limits
+    default_max_users_per_org: int = 5
+    default_max_domains_per_org: int = 10
+
+    # Default admin credentials (used on first boot to seed admin user)
+    admin_email: str = "admin@lakeb2b.internal"
+    admin_password: str = "LakeB2B_admin!"
+
+    # --- Auth provider (v2) ---
+    # "legacy" = bcrypt + local HS256 JWT (default; app runs with no Clerk keys).
+    # "clerk"  = verify Clerk session JWTs (set the CLERK_* vars below).
+    auth_provider: str = "legacy"
+    # Keep the legacy HS256 path reachable as a fallback while migrating.
+    enable_legacy_jwt: bool = True
+    # Distinct secret for Starlette session cookies (decoupled from jwt_secret).
+    session_secret: str = ""
+    # Clerk configuration (only needed when auth_provider="clerk").
+    clerk_secret_key: str = ""
+    clerk_publishable_key: str = ""
+    clerk_jwks_url: str = ""  # e.g. https://<subdomain>.clerk.accounts.dev/.well-known/jwks.json
+    clerk_issuer: str = ""  # e.g. https://<subdomain>.clerk.accounts.dev
+    clerk_domain: str = ""  # e.g. <subdomain>.clerk.accounts.dev (for CORS)
+    # Link a new Clerk identity to an existing local user with the same email.
+    # OFF by default: only enable for a one-time migration of existing users,
+    # and only if Clerk email verification is enforced (else it risks takeover).
+    clerk_link_by_email: bool = False
+
+    # Email notifications (ChampMail engine)
+    mail_engine_url: str = "http://localhost:8025"
+    mail_engine_api_key: str = ""
+    mail_engine_from_address: str = "LakeStream <notifications@lakeb2b.com>"
+    mail_engine_enabled: bool = False
+
+    # OpenRouter LLM extraction (AI-powered structured extraction)
+    openrouter_api_key: str = ""  # Empty = AI extraction disabled
+    llm_extraction_model: str = "anthropic/claude-3.5-haiku"
+    llm_extraction_max_tokens: int = 4096
+
+    # Playwright session-based scraping
+    playwright_session_ttl_seconds: int = 3600  # Session expiration (1 hour)
+    playwright_headless: bool = True  # False for debugging
+    playwright_timeout_ms: int = 30000  # Page load timeout (30 seconds)
+    linkedin_session_cookies: str = ""  # Pre-authenticated cookies as JSON
+
+    # --- LakeStream v2 feature flags (additive; safe defaults) ---
+    lakestream_version: str = "v2"
+    # Persist clean markdown + raw HTML + content_hash per page (Phase 1)
+    enable_content_persistence: bool = True
+    # Skip re-extraction when a page's content_hash is unchanged (Phase 2)
+    enable_scrape_cache: bool = True
+    # Record content changes and fire change webhooks (Phase 2)
+    enable_change_monitoring: bool = True
+    # Capture page screenshots when requested (Phase 3; heavier, opt-in)
+    enable_screenshots: bool = False
+    # Local directory for screenshot storage (filesystem StorageBackend)
+    screenshot_dir: str = "./data/screenshots"
+    # Go fetcher sidecars (Phase 4); Python fetchers remain default
+    enable_go_fetchers: bool = False
+    go_http_fetcher_url: str = ""  # e.g. http://go-http-fetcher:8080
+    go_browser_fetcher_url: str = ""  # e.g. http://go-browser-fetcher:8080
+    # Capture + serve the sitemap link graph (Phase 5)
+    enable_knowledge_graph: bool = True
+
+    # --- v2.1 "Enrichment Edition" flags ---
+    # Parse Bytes: POST /api/parse (PDF/DOCX/HTML/text → markdown)
+    enable_document_parsing: bool = True
+    # First-class search endpoint (needs LakeCurrent): POST /api/search
+    enable_search_api: bool = True
+    # Company/brand enrichment: POST /api/enrich
+    enable_enrichment: bool = True
+    # Inbound API protection (public exposure)
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 60
+    # Usage metering records always; enforcement (402 past the allowance) is opt-in
+    enable_credit_enforcement: bool = False
+    free_monthly_credits: int = 5000
+
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+    @model_validator(mode="after")
+    def fix_postgres_scheme(self) -> "Settings":
+        # Railway/Heroku provide postgres:// but asyncpg requires postgresql://
+        if self.database_url.startswith("postgres://"):
+            self.database_url = self.database_url.replace("postgres://", "postgresql://", 1)
+        return self
+
+    @model_validator(mode="after")
+    def compute_base_url(self) -> "Settings":
+        """Auto-detect public URL from Railway env or fall back to localhost."""
+        if not self.base_url:
+            railway_domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
+            if railway_domain:
+                self.base_url = f"https://{railway_domain}"
+            else:
+                self.base_url = f"http://localhost:{self.port}"
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
